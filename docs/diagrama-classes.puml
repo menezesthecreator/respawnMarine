@@ -1,0 +1,171 @@
+@startuml
+skinparam classAttributeIconSize 0
+hide empty members
+
+enum PerfilUsuario {
+  USUARIO
+  MODERADOR
+}
+enum StatusAcao {
+  ABERTA
+  GRUPO_MINIMO_ATINGIDO
+  CONCLUIDA
+  CANCELADA
+}
+enum StatusParticipacao {
+  ATIVA
+  CANCELADA
+}
+enum StatusTransferencia {
+  PENDENTE
+  ACEITA
+  RECUSADA
+}
+enum TipoDecisao {
+  TRANSFERENCIA
+  VOTACAO
+}
+enum StatusSolicitacao {
+  EM_TRANSFERENCIA
+  EM_VOTACAO
+  ACAO_MANTIDA
+  ACAO_CANCELADA
+}
+enum DecisaoVoto {
+  MANTER
+  CANCELAR
+}
+enum StatusValidacao {
+  PENDENTE_MANUAL
+  APROVADA
+  REJEITADA
+}
+enum TipoPublicacao {
+  FOTO
+  ALBUM
+}
+
+class Usuario {
+  -id: Long
+  -nome: String
+  -email: String
+  -senha: String
+  -dataCadastro: LocalDateTime
+  -perfil: PerfilUsuario
+}
+class AcaoLimpeza {
+  -id: Long
+  -local: String
+  -data: LocalDate
+  -horario: LocalTime
+  -status: StatusAcao
+}
+class Participacao {
+  -id: Long
+  -dataInteresse: LocalDateTime
+  -status: StatusParticipacao
+}
+class Transferencia {
+  -id: Long
+  -dataSolicitacao: LocalDateTime
+  -status: StatusTransferencia
+}
+class SolicitacaoCancelamento {
+  -id: Long
+  -motivo: String
+  -tipoDecisao: TipoDecisao
+  -status: StatusSolicitacao
+}
+class Voto {
+  -id: Long
+  -decisao: DecisaoVoto
+  -dataVoto: LocalDateTime
+}
+class Confirmacao {
+  -id: Long
+  -caminhoFoto: String
+  -hashFoto: String
+  -tentativa: int
+  -status: StatusValidacao
+  -dataEnvio: LocalDateTime
+  -motivoRejeicao: String
+}
+class Publicacao {
+  -id: Long
+  -tipo: TipoPublicacao
+  -legenda: String
+  -dataPublicacao: LocalDateTime
+}
+class FotoPublicacao {
+  -id: Long
+  -arquivo: String
+  -ordem: int
+}
+abstract class EntidadeBase {
+  -id: Long
+}
+abstract class Interacao {
+  -criadaEm: LocalDateTime
+  +ehDo(Usuario): boolean
+  +{abstract} podeSerExcluidoPor(Usuario): boolean
+}
+interface Excluivel {
+  +podeSerExcluidoPor(Usuario): boolean
+}
+class Curtida {
+  +podeSerExcluidoPor(Usuario): boolean
+}
+class Comentario {
+  -texto: String
+  +podeSerExcluidoPor(Usuario): boolean
+}
+note "Todas as entidades herdam de EntidadeBase (id)" as NotaBase
+EntidadeBase .. NotaBase
+class RegistroEstrelas {
+  -id: Long
+  -quantidadeEstrelas: int = 5
+  -dataAtribuicao: LocalDateTime
+}
+class Tag {
+  -id: Long
+  -nome: String
+  -criterioDesbloqueio: String
+  -minEstrelas: int
+  -minAcoes: int
+}
+class UsuarioTag {
+  -id: Long
+  -dataDesbloqueio: LocalDateTime
+}
+
+Usuario "1" -- "0..*" AcaoLimpeza : cria >
+Usuario "1" -- "0..*" AcaoLimpeza : é responsável atual >
+Usuario "1" -- "0..*" Participacao
+AcaoLimpeza "1" -- "1..*" Participacao
+Participacao "1" -- "0..3" Confirmacao : gera (1 registro por tentativa)
+Usuario "0..1" -- "0..*" Confirmacao : revisor (moderador/responsável)
+Confirmacao "0..1" -- "0..1" RegistroEstrelas : concede (se APROVADA)
+Usuario "1" -- "0..*" RegistroEstrelas : acumula
+AcaoLimpeza "1" -- "0..*" RegistroEstrelas
+AcaoLimpeza "1" -- "0..*" Transferencia
+Usuario "1" -- "0..*" Transferencia : responsável anterior
+Usuario "1" -- "0..*" Transferencia : novo responsável
+AcaoLimpeza "1" -- "0..*" SolicitacaoCancelamento
+Usuario "1" -- "0..*" SolicitacaoCancelamento : solicita
+SolicitacaoCancelamento "1" -- "0..*" Voto
+Usuario "1" -- "0..*" Voto
+Usuario "1" -- "0..*" Publicacao : publica
+AcaoLimpeza "1" -- "0..*" Publicacao
+Publicacao "1" *-- "1..5" FotoPublicacao
+Usuario "1" -- "0..*" UsuarioTag
+Tag "1" -- "0..*" UsuarioTag
+Publicacao "1" -- "0..*" Curtida
+Usuario "1" -- "0..*" Curtida : curte
+Publicacao "1" -- "0..*" Comentario
+Usuario "1" -- "0..*" Comentario : comenta
+EntidadeBase <|-- Interacao
+Interacao <|-- Curtida
+Interacao <|-- Comentario
+Excluivel <|.. Interacao
+Excluivel <|.. Publicacao
+@enduml

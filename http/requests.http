@@ -1,0 +1,258 @@
+### ============================================================
+### Respawn Marine - roteiro de testes (IntelliJ HTTP Client)
+### Rode as requisições NA ORDEM (botão verde ao lado de cada uma).
+### Antes: troque @hoje pela data de hoje (AAAA-MM-DD).
+### ============================================================
+@host = http://localhost:8080
+@hoje = 2026-11-26
+@senha = senha12345
+
+### ---------- 1. Cadastro (esperado: 201; se repetir: 409 e-mail já cadastrado)
+POST {{host}}/api/usuarios
+Content-Type: application/json
+
+{ "nome": "Ana", "email": "ana@teste.com", "senha": "{{senha}}" }
+
+###
+POST {{host}}/api/usuarios
+Content-Type: application/json
+
+{ "nome": "Bruno", "email": "bruno@teste.com", "senha": "{{senha}}" }
+
+###
+POST {{host}}/api/usuarios
+Content-Type: application/json
+
+{ "nome": "Carla", "email": "carla@teste.com", "senha": "{{senha}}" }
+
+### ---------- 2. Perfis (guardam os ids; esperado: 0 estrelas, nível Iniciante)
+GET {{host}}/api/usuarios/me
+Authorization: Basic ana@teste.com {{senha}}
+
+> {% client.global.set("anaId", response.body.id); %}
+
+###
+GET {{host}}/api/usuarios/me
+Authorization: Basic bruno@teste.com {{senha}}
+
+> {% client.global.set("brunoId", response.body.id); %}
+
+###
+GET {{host}}/api/usuarios/me
+Authorization: Basic carla@teste.com {{senha}}
+
+> {% client.global.set("carlaId", response.body.id); %}
+
+### ---------- 3. Ana cria a ação (esperado: status ABERTA, 1 participante)
+POST {{host}}/api/acoes
+Authorization: Basic ana@teste.com {{senha}}
+Content-Type: application/json
+
+{ "local": "Praia de Boa Viagem", "data": "{{hoje}}", "horario": "08:00:00" }
+
+> {% client.global.set("acaoId", response.body.id); %}
+
+### ---------- 4. Bruno demonstra interesse (esperado: GRUPO_MINIMO_ATINGIDO, 2 participantes)
+POST {{host}}/api/acoes/{{acaoId}}/interesse
+Authorization: Basic bruno@teste.com {{senha}}
+
+### Bruno de novo (esperado: 409 já demonstrou interesse)
+POST {{host}}/api/acoes/{{acaoId}}/interesse
+Authorization: Basic bruno@teste.com {{senha}}
+
+###
+POST {{host}}/api/acoes/{{acaoId}}/interesse
+Authorization: Basic carla@teste.com {{senha}}
+
+### ---------- 5. Listar / detalhar
+GET {{host}}/api/acoes
+Authorization: Basic ana@teste.com {{senha}}
+
+###
+GET {{host}}/api/acoes/{{acaoId}}
+Authorization: Basic ana@teste.com {{senha}}
+
+### ---------- 6. Confirmação ANTES de concluir (esperado: 400 só libera depois de concluída)
+POST {{host}}/api/acoes/{{acaoId}}/confirmacoes
+Authorization: Basic ana@teste.com {{senha}}
+Content-Type: multipart/form-data; boundary=WebAppBoundary
+
+--WebAppBoundary
+Content-Disposition: form-data; name="foto"; filename="foto-ana.png"
+Content-Type: image/png
+
+< ./foto-ana.png
+--WebAppBoundary--
+
+### ---------- 7. Bruno tenta concluir (esperado: 403 só o responsável)
+POST {{host}}/api/acoes/{{acaoId}}/concluir
+Authorization: Basic bruno@teste.com {{senha}}
+
+### Ana conclui (esperado: CONCLUIDA)
+POST {{host}}/api/acoes/{{acaoId}}/concluir
+Authorization: Basic ana@teste.com {{senha}}
+
+### ---------- 8. Confirmações com foto privada
+### Ana (esperado: APROVADA, tentativasRestantes 2)
+POST {{host}}/api/acoes/{{acaoId}}/confirmacoes
+Authorization: Basic ana@teste.com {{senha}}
+Content-Type: multipart/form-data; boundary=WebAppBoundary
+
+--WebAppBoundary
+Content-Disposition: form-data; name="foto"; filename="foto-ana.png"
+Content-Type: image/png
+
+< ./foto-ana.png
+--WebAppBoundary--
+
+### Ana de novo (esperado: 409 participação já aprovada)
+POST {{host}}/api/acoes/{{acaoId}}/confirmacoes
+Authorization: Basic ana@teste.com {{senha}}
+Content-Type: multipart/form-data; boundary=WebAppBoundary
+
+--WebAppBoundary
+Content-Disposition: form-data; name="foto"; filename="foto-extra.png"
+Content-Type: image/png
+
+< ./foto-extra.png
+--WebAppBoundary--
+
+### Bruno com foto própria (esperado: APROVADA)
+POST {{host}}/api/acoes/{{acaoId}}/confirmacoes
+Authorization: Basic bruno@teste.com {{senha}}
+Content-Type: multipart/form-data; boundary=WebAppBoundary
+
+--WebAppBoundary
+Content-Disposition: form-data; name="foto"; filename="foto-bruno.png"
+Content-Type: image/png
+
+< ./foto-bruno.png
+--WebAppBoundary--
+
+### Carla com a MESMA foto da Ana (esperado: PENDENTE_MANUAL)
+POST {{host}}/api/acoes/{{acaoId}}/confirmacoes
+Authorization: Basic carla@teste.com {{senha}}
+Content-Type: multipart/form-data; boundary=WebAppBoundary
+
+--WebAppBoundary
+Content-Disposition: form-data; name="foto"; filename="foto-ana.png"
+Content-Type: image/png
+
+< ./foto-ana.png
+--WebAppBoundary--
+
+> {% client.global.set("confirmacaoId", response.body.id); %}
+
+### Carla reenvia antes da análise (esperado: 400 aguarde a análise manual)
+POST {{host}}/api/acoes/{{acaoId}}/confirmacoes
+Authorization: Basic carla@teste.com {{senha}}
+Content-Type: multipart/form-data; boundary=WebAppBoundary
+
+--WebAppBoundary
+Content-Disposition: form-data; name="foto"; filename="foto-extra.png"
+Content-Type: image/png
+
+< ./foto-extra.png
+--WebAppBoundary--
+
+### ---------- 9. Análise manual
+### Carla tenta aprovar a própria foto (esperado: 403)
+POST {{host}}/api/confirmacoes/{{confirmacaoId}}/revisao
+Authorization: Basic carla@teste.com {{senha}}
+Content-Type: application/json
+
+{ "aprovar": true }
+
+### Moderador vê as pendentes
+GET {{host}}/api/confirmacoes/pendentes
+Authorization: Basic admin@respawnmarine.local admin12345
+
+### Moderador aprova (esperado: APROVADA)
+POST {{host}}/api/confirmacoes/{{confirmacaoId}}/revisao
+Authorization: Basic admin@respawnmarine.local admin12345
+Content-Type: application/json
+
+{ "aprovar": true }
+
+### ---------- 10. Gamificação (esperado: 5 estrelas, nível Voluntário, tag "Primeira Onda")
+GET {{host}}/api/usuarios/me
+Authorization: Basic ana@teste.com {{senha}}
+
+### ---------- 11. Publicação: álbum com 2 fotos (esperado: 201, tipo ALBUM)
+POST {{host}}/api/acoes/{{acaoId}}/publicacoes
+Authorization: Basic ana@teste.com {{senha}}
+Content-Type: multipart/form-data; boundary=WebAppBoundary
+
+--WebAppBoundary
+Content-Disposition: form-data; name="legenda"
+
+Mutirão na praia!
+--WebAppBoundary
+Content-Disposition: form-data; name="fotos"; filename="foto-ana.png"
+Content-Type: image/png
+
+< ./foto-ana.png
+--WebAppBoundary
+Content-Disposition: form-data; name="fotos"; filename="foto-extra.png"
+Content-Type: image/png
+
+< ./foto-extra.png
+--WebAppBoundary--
+
+### Timeline
+GET {{host}}/api/publicacoes
+Authorization: Basic carla@teste.com {{senha}}
+
+### ============================================================
+### Fluxo B: transferência e cancelamento (usa uma segunda ação)
+### ============================================================
+
+### Ana cria a ação 2 (ABERTA)
+POST {{host}}/api/acoes
+Authorization: Basic ana@teste.com {{senha}}
+Content-Type: application/json
+
+{ "local": "Praia do Paiva", "data": "2026-12-20", "horario": "07:30:00" }
+
+> {% client.global.set("acao2Id", response.body.id); %}
+
+###
+POST {{host}}/api/acoes/{{acao2Id}}/interesse
+Authorization: Basic bruno@teste.com {{senha}}
+
+### Ana oferece a responsabilidade ao Bruno (esperado: PENDENTE)
+POST {{host}}/api/acoes/{{acao2Id}}/transferencias
+Authorization: Basic ana@teste.com {{senha}}
+Content-Type: application/json
+
+{ "novoResponsavelId": {{brunoId}} }
+
+> {% client.global.set("transferenciaId", response.body.id); %}
+
+### Bruno aceita (esperado: ACEITA; responsável passa a ser o Bruno)
+POST {{host}}/api/transferencias/{{transferenciaId}}/aceitar
+Authorization: Basic bruno@teste.com {{senha}}
+
+### Bruno (responsável) pede cancelamento (2 interessados => EM_TRANSFERENCIA)
+POST {{host}}/api/acoes/{{acao2Id}}/cancelamento
+Authorization: Basic bruno@teste.com {{senha}}
+Content-Type: application/json
+
+{ "motivo": "Não poderei comparecer" }
+
+### Bruno oferece de volta para a Ana
+POST {{host}}/api/acoes/{{acao2Id}}/transferencias
+Authorization: Basic bruno@teste.com {{senha}}
+Content-Type: application/json
+
+{ "novoResponsavelId": {{anaId}} }
+
+> {% client.global.set("transferencia2Id", response.body.id); %}
+
+### Ana recusa (todos recusaram => ação CANCELADA)
+POST {{host}}/api/transferencias/{{transferencia2Id}}/recusar
+Authorization: Basic ana@teste.com {{senha}}
+
+### Conferir (esperado: status CANCELADA)
+GET {{host}}/api/acoes/{{acao2Id}}
+Authorization: Basic ana@teste.com {{senha}}
